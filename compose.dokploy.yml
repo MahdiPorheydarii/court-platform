@@ -1,0 +1,90 @@
+services:
+  db:
+    mem_limit: 192m
+    cpus: '0.2'
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: 4m
+        max-file: '2'
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: acepair
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in your env}
+      POSTGRES_DB: acepair
+    volumes:
+    - acepair_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U acepair -d acepair
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    command:
+    - postgres
+    - -c
+    - shared_buffers=32MB
+    - -c
+    - max_connections=30
+    - -c
+    - work_mem=2MB
+    - -c
+    - maintenance_work_mem=32MB
+  api:
+    mem_limit: 320m
+    cpus: '0.35'
+    pids_limit: 96
+    logging:
+      driver: json-file
+      options:
+        max-size: 4m
+        max-file: '2'
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://acepair:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD
+        in your env}@db:5432/acepair
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in your env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      ROOT_DOMAIN: ${ROOT_DOMAIN:-acepair.ir}
+      SEED_DEMO_DATA: 'false'
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-}
+      ENVIRONMENT: production
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+    - '8000'
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+  web:
+    mem_limit: 288m
+    cpus: '0.3'
+    pids_limit: 96
+    logging:
+      driver: json-file
+      options:
+        max-size: 4m
+        max-file: '2'
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:-}
+        NEXT_PUBLIC_ROOT_DOMAIN: ${ROOT_DOMAIN:-acepair.ir}
+    environment:
+      NEXT_PUBLIC_ROOT_DOMAIN: ${ROOT_DOMAIN:-acepair.ir}
+      NODE_OPTIONS: --max-old-space-size=160
+    depends_on:
+    - api
+    expose:
+    - '3000'
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+volumes:
+  acepair_pgdata: null
